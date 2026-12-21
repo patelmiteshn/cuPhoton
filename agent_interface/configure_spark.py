@@ -7,6 +7,8 @@ import subprocess
 import time
 import yaml
 from imaging_tools import NAMES
+from comparison_tools import NAMES as COMPARISON_NAMES
+from summary_tools import NAMES as SUMMARY_NAMES
 
 base = Path(__file__).resolve().parent
 root = base.parent
@@ -16,7 +18,7 @@ shutil.copy2(config, backup)
 c = yaml.safe_load(config.read_text()) or {}
 c.setdefault('mcp_servers', {})['cuphoton'] = {
     'command': str(root/'.venv/bin/python'), 'args': [str(base/'mcp_server.py')],
-    'tools': {'include': ['list_runs', 'run_pipeline'] + sorted(NAMES), 'prompts': False, 'resources': False}}
+    'tools': {'include': ['list_runs', 'run_pipeline'] + sorted(NAMES | COMPARISON_NAMES | SUMMARY_NAMES), 'prompts': False, 'resources': False}}
 config.write_text(yaml.safe_dump(c, sort_keys=False))
 profile = base / 'hermes-profile'
 profile.mkdir(exist_ok=True)

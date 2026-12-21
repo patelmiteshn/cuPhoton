@@ -413,3 +413,130 @@ allocations; system RAM is not GPU-only usage. The 140 W power dial is a display
 scale and does not configure a hardware power limit.
 
 Theme attribution/license: dashboard/THEME-NOTICE.md and dashboard/THEME-LICENSE.
+
+## Imported FITS experiments
+
+Run `.venv/bin/python agent_interface/import_observations.py` from the repository
+root to import files from `~/Desktop/cuphoton_images` (or `CUPHOTON_IMAGES_DIR`).
+Each source is copied unchanged into `runs/observation-<id>/fits/`, with SHA256
+verification, plane previews in `figs/`, and provenance in `report.json`.
+Imported files appear in the existing Experiment selector and evidence panel.
+There is no separate viewer. IMAGE, MASK and VARIANCE replace synthetic stage
+labels for these imports. The importer is content-addressed and preserves originals.
+
+These are already-subtracted LSST detector images, not a template/science pair.
+Imports do not claim alignment, subtraction, source detection or fitting. Select a
+synthetic experiment to enable the notebook pipeline controls. Preview sampling
+and contrast are documented in the evidence caption; downloads are full resolution.
+Hermes can read import metadata using list_runs; run_pipeline remains synthetic.
+
+Run regression checks with `cd agent_interface && ../.venv/bin/python -m unittest test_observations test_model_control test_imaging_tools -v`.
+
+
+## Dataset and result storage
+
+Canonical data lives in `/home/nvidia/Desktop/cuPhoton/data/` (ignored by Git):
+
+```text
+inputs/observations/<dataset-id>/original.fits
+inputs/observations/<dataset-id>/dataset.json
+inputs/comparison-pairs/<pair-id>/{science.fits,template.fits,dataset.json}
+outputs/analysis/<dataset-id>/<run-id>/
+outputs/comparison/<pair-id>/<run-id>/
+```
+
+Each result directory contains `previews/` (display PNGs), `products/` (reserved
+for derived scientific files), `inputs.json`, `report.json`, and `run.log`.
+`fits/` contains links to immutable catalog inputs; `figs` links to `previews`
+for compatibility. Existing image filenames and run IDs are preserved. The
+legacy `agent_interface/runs/<run-id>` paths are compatibility links.
+
+The Task selector filters the dataset catalog; Dataset / Image pair selects
+inputs, and Result run selects a particular execution. `/api/datasets` returns
+the catalog and `/api/runs` returns results. Existing `/runs/...` URLs continue
+to work through an explicit download allowlist; inputs are not broadly exposed.
+
+Register new observation FITS files and create previews with:
+
+```bash
+cd /home/nvidia/Desktop/cuPhoton
+.venv/bin/python agent_interface/import_observations.py /absolute/path/to/image.fits
+```
+
+This copies the original once, records its original filename and SHA-256,
+validates its image planes, and makes the catalog copy read-only. Do not edit
+catalog inputs: import a changed file as a new dataset. Reimporting identical
+content reuses the dataset and creates a distinct result run. With no filename
+arguments, the importer creates new previews for all registered observations.
+Do not copy files directly into output directories.
+
+`synthetic-demo-001` is the existing validated synthetic template/science pair.
+All six historical comparison runs referenced identical inputs; new runs reuse
+that pair. The worker verifies input and notebook hashes, records provenance,
+and does not regenerate inputs. Changing the synthetic scene or notebook
+requires a separately validated dataset version. Arbitrary real science/template
+pairs are not yet supported by this fixed synthetic execution workflow.
+
+Every execution has a unique result directory. Inputs and prior results are never
+overwritten. Preview-only imports remain distinct from GPU analysis. The products
+folder is currently empty because this workflow saves PNG previews and reports,
+not derived scientific FITS arrays. Chat history and standalone tool artifacts
+remain in their existing runtime folders. Backups are outside the repository at
+`/home/nvidia/.local/state/cuphoton-backups/`.
+
+Storage regression checks:
+
+```bash
+cd /home/nvidia/Desktop/cuPhoton/agent_interface
+../.venv/bin/python -m unittest test_data_store test_observations test_model_control test_imaging_tools -v
+```
+
+### PNG exploratory comparisons
+
+Select **Image Comparison → ComCam PNG pair · 192 → 193 (exploratory)**, then Execute. Sigma defaults to 0 (no extra template blur); its units are downsampled working pixels. The original PNGs remain unchanged in `data/inputs/comparison-pairs/real-demo-001/`. The manifest records SHA256, role assignment (192 template, 193 science), plot crop and mosaic grid.
+
+`png_worker.py` uses CPU NumPy/SciPy, separately from the synthetic cuPhoton GPU notebook. It crops plot borders, downsamples to a maximum side of 1200 pixels, excludes saturated/dark pixels and approximate mosaic seams, aligns star-like features with a global affine transform, and robustly estimates a display brightness gain/offset before subtraction. This is normalized rendered luminance, not flux. Masks are processing exclusions, not detector quality masks; no WCS, variance or significance is recovered from PNG.
+
+Dipole shape fitting is attempted only with at least 20 matched features, median match error below 1.5 working pixels, and overlap correlation at least 0.5. Candidate thresholds are display-contrast heuristics, not signal-to-noise. A successful shape optimizer does not prove motion. Weak global alignment or gain at a fitting bound is prominently warned. Local mosaic distortions are not corrected.
+
+Results: `data/outputs/comparison/real-demo-001/<run-id>/`, with previews, `products/exploration.npz` (reference, aligned_science, difference, valid), registration JSON, report, execution log, input manifest and links under `input-files/`. Invalid pixels in arrays must be excluded using `valid`. Each run preserves input and code hashes.
+
+Validation: `../.venv/bin/python -m unittest test_png_analysis test_data_store test_observations`.
+
+PNG threshold option: `preprocessing.brightness_threshold` in the dataset manifest enables per-image min-max normalization after crop/downsampling, then zeros values <= the threshold before alignment and subtraction. For `real-demo-002` the threshold is 0.5. In this mode the automatic dark/bright-pixel dilation exclusion is bypassed; alpha validity and frame borders remain excluded. Zeroed pixels are retained as background geometry. Reports record normalization bounds and retained fractions; `products/preprocessed.npz` stores both processed inputs. Previous runs are preserved.
+
+### Converted FITS comparison: real-demo-003
+
+Select **real-demo-003 · Rubin FITS · cuPhoton comparison** under Image Comparison. `fits_worker.py` uses the notebook xDataReader, xRep, xPois, xFit operations and exact plotting helpers, with native FITS shape rather than the demo 256×256 shape. Sigma defaults to 1.6; the source data is full-resolution, unthresholded PNG-derived display luminance. Dataset workflow is `fits-exploratory-v1`.
+
+Both FITS images have identical placeholder WCS: xRep reprojection does NOT measure or correct their true alignment. This limitation is shown below every result. Kernel fitting excludes configured date regions, dark gaps, clipped pixels and image edges. The current real-demo-003 pair keeps native 2022×1688 dimensions and zeros only x[1400:1920], y[85:175] to remove the date text; those pixels are excluded. Earlier FITS revisions remain attached to their historical runs. No variance is supplied, so RMS is sqrt(unweighted SSE / fit-pixel count), in display units.
+
+Dipole candidates are selected from nearby opposite-sign residual extrema, not from the notebook's planted star coordinates. xFit runs as an explicitly unvalidated exploratory fit; convergence and peak residual fraction are reported without synthetic truth or center-error metrics. Results include notebook/code/input hashes, backend receipts, previews, working arrays and dipole arrays.
+
+
+### Dashboard workspaces
+
+Dashboard 3.0 is the default workspace; the Dashboard 2 tab has been removed. The Image Comparison tab uses the Dashboard 3.0 sidebar layout and the real-demo-003 date-removed FITS pair. Generate new comparison records Setup, Load, Align, Subtract, Fit, and Save durations; older reports without stage timing show Not recorded. Dashboard 3.0 is a read-only Rubin DP1 inspector using `data/inputs/imageanalysis/real-demo-ia-001/` and `data/outputs/imageanalysis/real-demo-ia-001/`: overview, synchronized visit/reconstructed-template/difference views, supplied source examples, mask flags and difference variance, twelve xScan stamp triplets, and provenance/downloads. The aligned template is visit minus the existing difference; the original deep coadd is on a separate WCS. Labels are teaching labels, not classifier output. No supplied scripts are executed and no input products are overwritten.
+
+Per-execution tool receipts are embedded beneath the Hermes model selector. Dashboard 3.0 and Image Comparison place Hermes beside the inspection workspace, with four GPU metrics in a vertical column on its right (stacking on smaller screens). Receipts show actual call IDs, bounded arguments/results, status and duration; sensitive structured fields are redacted. The latest twenty executions are restored from `chat-runs/*.job.json` after restart. Historical events without detailed receipts remain labeled accordingly. Memory-controller telemetry has been removed from the embedded panel.
+
+### Hermes comparison-stage tools
+
+`detector`, `alignment`, `subtraction`, and `dipole_fit` use the shared dashboard scheduler and default to `real-demo-003`. Detector runs Setup/Load; Alignment adds Align; Subtraction adds Subtract; Dipole Fit runs the full sequence through Fit/Save. Each new call executes prerequisites from the original registered inputs. They currently support registered `fits-exploratory-v1` pairs, not arbitrary paths or unregistered Rubin source exposures.
+
+Tools return stage status, execution times, preview URLs, applicable metrics, and processing warnings. Supplying `run_id` inspects that run without executing again. A call waits up to twenty seconds for completion; queued/running responses include instructions to poll using the same run ID. Stage-specific runs retain their requested stage in report provenance. A skipped dipole fit is reported as skipped. These capabilities are enabled in both the dashboard Hermes profile and the user's Hermes MCP configuration.
+
+### real-demo-004: Rubin calibrated reconstructed pair
+
+Inputs live in `data/inputs/comparison-pairs/real-demo-004/` beside real-demo-003. `science.fits` is a byte-identical copy of `data/inputs/imageanalysis/real-demo-ia-001/visit.fits` (originally `rubin_DP1/source-fits/visit.fits`). `template.fits` contains float32 visit minus difference with the visit WCS and a conservative mask copied from the difference exposure. It has no fabricated variance plane. `dataset.json` records source hashes, reconstruction, units and mask provenance.
+
+The pair shares the 4072 × 4000 calibrated Rubin grid. Its comparison uses FITS mask flags and finite science variance, keeps valid negative and >1 nJy pixels, and applies no PNG intensity clipping. Fits remain unweighted because reconstructed-template uncertainty is unavailable. This is not independent alignment/subtraction validation. The default kernel sigma is 1.5 pixels, matching the chat-only experiment. Reports use residual_rms_nJy and the UI labels the metric in nJy. real-demo-003 retains its original display-intensity processing and sigma default.
+
+Both pairs are available in Image Comparison and in the four Hermes stage tools. The selected comparison dataset is included in Hermes request context.
+
+
+### Image Analysis storage: real-demo-ia-001
+
+Canonical inputs are `/home/nvidia/Desktop/cuPhoton/data/inputs/imageanalysis/real-demo-ia-001/`: visit.fits (original filename and contents preserved), template.fits (the original separate-grid coadd), difference.fits, and dataset.json. Outputs are `/home/nvidia/Desktop/cuPhoton/data/outputs/imageanalysis/real-demo-ia-001/`: images/ including FITS cutouts, xcans/ containing NumPy stamps and metadata, and counts.json. The xcans spelling follows the requested folder layout.
+
+The dashboard renderer and asset resolver read these new paths directly. Existing browser URLs under /rubin-assets/images/ continue to work. Legacy /rubin-assets/source-fits/visit.fits and /rubin-assets/xscan/ URLs resolve to the relocated visit.fits and xcans files. The generator script remains in agent_interface/rubin_DP1 and writes to the new output paths. It was not executed during migration. All 23 moved data files were verified against their original SHA-256 checksums. real-demo-004 source provenance paths were updated; its registered input files and saved comparison results were not moved or changed.
