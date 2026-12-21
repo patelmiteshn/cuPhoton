@@ -5,7 +5,7 @@
   const definitions=[['GPU utilization','GPU busy time'],['Memory controller','Memory read/write activity'],['GPU memory allocated','Compute allocations / shared RAM'],['GPU temperature','Display scale: 0–100°C'],['GPU power draw','Display limit: 140 W']];
   const dials=definitions.map(([label,note])=>{
    const d=document.createElement('div');d.className='telemetry-item';
-   d.innerHTML='<div class="telemetry-ring" role="img"><svg viewBox="0 0 100 100" aria-hidden="true"><circle class="dial-track" cx="50" cy="50" r="43"/><circle class="dial-fill" cx="50" cy="50" r="43" pathLength="100"/></svg><strong>—</strong></div><div class="dial-caption"><b></b><small></small></div>';
+   d.innerHTML='<div class="dial-caption"><b></b></div><div class="telemetry-gauge" role="img"><svg viewBox="0 0 200 116" aria-hidden="true"><path class="gauge-scale scale-green" d="M18 100 A82 82 0 0 1 182 100" pathLength="100"/><path class="gauge-scale scale-amber" d="M18 100 A82 82 0 0 1 182 100" pathLength="100"/><path class="gauge-scale scale-red" d="M18 100 A82 82 0 0 1 182 100" pathLength="100"/><path class="gauge-track" d="M30 100 A70 70 0 0 1 170 100"/><path class="dial-fill" d="M30 100 A70 70 0 0 1 170 100" pathLength="100"/></svg><strong>—</strong></div><small class="gauge-note"></small>';
    d.querySelector('b').textContent=label;d.querySelector('small').textContent=note;bar.querySelector('.telemetry-dials').append(d);return d;
   });
   document.body.append(bar);document.body.classList.add('has-telemetry');
@@ -27,7 +27,7 @@
    const d=dials[index],valid=typeof value==='number'&&Number.isFinite(value);
    const text=valid?value.toFixed(index===2||index===4?1:0)+unit:'Unavailable';
    d.querySelector('strong').textContent=text;
-   const ring=d.querySelector('.telemetry-ring');ring.setAttribute('aria-label',definitions[index][0]+': '+text+'. '+(note||definitions[index][1]));
+   const ring=d.querySelector('.telemetry-gauge');ring.setAttribute('aria-label',definitions[index][0]+': '+text+'. '+(note||definitions[index][1]));
    d.querySelector('.dial-fill').style.strokeDasharray=valid&&Number.isFinite(percent)?Math.max(0,Math.min(100,percent))+' 100':'0 100';
    d.classList.toggle('unavailable',!valid);
    d.querySelector('small').textContent=note||definitions[index][1];
@@ -42,13 +42,14 @@
     const direct=Number.isFinite(g.memory_used_mib)&&g.memory_total_mib>0;
     const used=direct?g.memory_used_mib/1024:r.compute_memory_used_gib,total=direct?g.memory_total_mib/1024:r.system_ram_total_gib;
     set(2,used,' GiB',typeof used==='number'&&total>0?used/total*100:NaN,
-     direct?'GPU memory used / total':(typeof used==='number'&&total>0?(used/total*100).toFixed(1)+'% shared RAM · compute only':'Compute allocations unavailable'));
+     direct?total.toFixed(1)+' GiB total GPU memory':(typeof used==='number'&&total>0?total.toFixed(1)+' GiB shared RAM · compute only':'Compute allocations unavailable'));
     set(3,g.temperature,'°C',g.temperature);
     set(4,g.power,' W',typeof g.power==='number'?g.power/140*100:NaN,'Limit: 140 W'+(typeof g.power==='number'?' · '+(g.power/140*100).toFixed(1)+'%':''));
     status.textContent=g.name+' · '+new Date(r.timestamp*1000).toLocaleTimeString();status.classList.remove('error');
    }catch{renderProcesses(null);dials.forEach((_,i)=>set(i,null,'',NaN));status.textContent='Telemetry unavailable · retrying';status.classList.add('error')}
    finally{busy=false}
   }
-  refresh();setInterval(refresh,2000);
+  refresh();setInterval(()=>{if(!document.hidden)refresh()},2000);
+  document.addEventListener('visibilitychange',()=>{if(!document.hidden)refresh()});
  });
 })();

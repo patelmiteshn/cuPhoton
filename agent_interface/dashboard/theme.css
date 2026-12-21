@@ -102,5 +102,25 @@ body.gpu-page .grid{display:none}
 :root[data-theme="light"] .pipeline-overview .pipeline-image-light{display:block}
 :root[data-theme="light"] .pipeline-overview .pipeline-image-dark{display:none}
 
-.pipeline-overview{max-width:1150px;width:90%;margin:20px auto}
+.pipeline-overview{max-width:980px;width:80%;margin:16px auto}
 @media(max-width:600px){.pipeline-overview{width:100%}}
+
+/* Keep the main dashboard title on one line. */
+.pipeline-intro h1{max-width:none;white-space:nowrap;font-size:clamp(14px,1.8vw,28px);overflow-x:auto}
+
+/* Half-circle utilization gauges, matching the dashboard reference. */
+.telemetry-dials{gap:16px;align-items:start}
+.telemetry-item{display:flex;flex-direction:column;align-items:center;gap:2px;text-align:center;min-width:0}
+.telemetry-item .dial-caption b{font-size:12px;line-height:1.4;font-weight:600}
+.telemetry-gauge{position:relative;width:160px;max-width:100%;aspect-ratio:200/116;flex:none}
+.telemetry-gauge svg{display:block;width:100%;height:100%;overflow:visible}
+.telemetry-gauge path{fill:none;stroke-linecap:butt}
+.gauge-scale{stroke-width:3}.scale-green{stroke:var(--brand);stroke-dasharray:80 100}.scale-amber{stroke:#f4b400;stroke-dasharray:10 100;stroke-dashoffset:-80}.scale-red{stroke:#f45151;stroke-dasharray:10 100;stroke-dashoffset:-90}
+.gauge-track{stroke:var(--line);stroke-width:15}
+.telemetry-gauge .dial-fill{stroke:var(--mint);stroke-width:15;stroke-linecap:butt}
+.telemetry-gauge strong{position:absolute;bottom:9%;left:0;right:0;color:var(--text);font-size:20px;font-weight:650;letter-spacing:-.5px;font-variant-numeric:tabular-nums}
+.gauge-note{display:block;min-height:26px;font-size:10px;line-height:1.35;color:var(--muted);max-width:230px}
+.telemetry-item.unavailable .telemetry-gauge strong{font-size:12px;color:var(--muted)}
+.telemetry-item.unavailable .gauge-scale{opacity:.3}
+@media(max-width:1250px){.telemetry-dials{gap:10px}.telemetry-gauge{width:140px}.telemetry-gauge strong{font-size:18px}}
+@media(max-width:650px){.telemetry-item{min-width:145px}.telemetry-gauge{width:135px}.telemetry-item .dial-caption b{font-size:11px}.gauge-note{max-width:145px}}

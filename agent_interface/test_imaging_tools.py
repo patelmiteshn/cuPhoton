@@ -47,7 +47,7 @@ class ImagingToolsTests(unittest.TestCase):
     def test_mcp_registration(self):
         from mcp_server import mcp
         tools=asyncio.run(mcp.list_tools())
-        self.assertEqual({tool.name for tool in tools},t.NAMES|{'list_runs','run_pipeline'})
+        self.assertEqual({tool.name for tool in tools},t.NAMES|__import__('summary_tools').NAMES|{'list_runs','run_pipeline','detector','alignment','subtraction','dipole_fit'})
         for tool in tools:
             self.assertEqual(tool.inputSchema['type'],'object')
 
